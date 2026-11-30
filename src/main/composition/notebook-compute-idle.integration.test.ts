@@ -153,15 +153,6 @@ async function dashboard(sharedRoot: string): Promise<{
   }
 }
 
-// Idle retirement removes the kernel immediately and reaps its process tree asynchronously.
-async function expectProcessExit(pid: number): Promise<void> {
-  expect(pid).toBeGreaterThan(0)
-  await vi.waitFor(
-    () => expect(() => process.kill(pid, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' })),
-    { timeout: 5_000 }
-  )
-}
-
 async function notebookComposition(
   root: string,
   jobs: ComputeJobRepository
@@ -238,6 +229,23 @@ async function notebookComposition(
   }
 }
 
+function interpreterPid(stdout: string): number {
+  expect(stdout.trim()).toMatch(/^[1-9]\d*$/)
+  const pid = Number(stdout.trim())
+  expect(() => process.kill(pid, 0)).not.toThrow()
+  return pid
+}
+
+async function expectInterpreterExit(pid: number): Promise<void> {
+  await vi.waitFor(
+    () =>
+      expect(() => process.kill(pid, 0), `Interpreter PID ${pid} should exit`).toThrow(
+        expect.objectContaining({ code: 'ESRCH' })
+      ),
+    { timeout: 5_000 }
+  )
+}
+
 it.each([
   ['submitted', 'expiry'],
   ['running', 'expiry'],
@@ -288,7 +296,7 @@ it.each([
       })
       composition = await notebookComposition(root, jobs)
       const { notebook, archive } = composition
-      // Exercise expiry and capacity independently of the test machine's memory pressure.
+      // Keep expiry and capacity assertions independent of host memory pressure.
       vi.spyOn(notebook, 'getMemoryPolicy').mockResolvedValue(healthyNotebookMemoryPolicy())
       const sweep = async (): Promise<void> => {
         const before = check.mock.calls.length
@@ -312,10 +320,10 @@ it.each([
       )
       expect(first.status, JSON.stringify(first)).toBe('completed')
       if (process.platform === 'win32') expect(runtimeResolver).toHaveBeenCalled()
-      const pid = Number(first.stdout.trim())
-      expect(pid).toBeGreaterThan(0)
+      const pid = interpreterPid(first.stdout)
       const ordinary = await execute('ordinary', 'console.log(process.pid)')
       expect(ordinary.status).toBe('completed')
+      const ordinaryPid = interpreterPid(ordinary.stdout)
       const input = Buffer.from(Array.from({ length: 65536 }, (_, i) => i % 256))
       await writeFile(join(workspace, 'source.bin'), input)
       const approval = new ComputeApprovalBroker({
@@ -388,10 +396,11 @@ it.each([
         expect(notebook.getProjectActivity(scope).kernels).toHaveLength(2)
         now++
         await sweep()
+        // Before this fix only the ordinary session reaches terminated here.
         const kernels = notebook.getProjectActivity(scope).kernels
         expect(kernels.some((kernel) => kernel.sessionId === 'ordinary')).toBe(false)
         expect(kernels).toHaveLength(0)
-        await expectProcessExit(Number(ordinary.stdout.trim()))
+        await expectInterpreterExit(ordinaryPid)
       } else {
         now++
         expect((await execute('capacity-2', 'console.log(2)')).status).toBe('completed')
@@ -401,9 +410,9 @@ it.each([
         const kernels = notebook.getProjectActivity(scope).kernels
         expect(kernels).toHaveLength(3)
         expect(kernels.some((kernel) => kernel.sessionId === scope.sessionId)).toBe(false)
-        expect(() => process.kill(Number(ordinary.stdout.trim()), 0)).not.toThrow()
+        expect(() => process.kill(ordinaryPid, 0)).not.toThrow()
       }
-      await expectProcessExit(pid)
+      await expectInterpreterExit(pid)
       expect((await jobs.get(jobId))?.status).toBe(stage)
 
       ray.start()
@@ -506,7 +515,7 @@ it.each([
         await sweep()
         now += NOTEBOOK_SESSION_IDLE_MS
         await sweep()
-        await expectProcessExit(livePid)
+        expect(() => process.kill(livePid, 0)).toThrow()
         expect((await execute(scope.sessionId, 'console.log(42)')).stdout.trim()).toBe('42')
         expect((await jobs.get(jobId))?.status).toBe('running')
       }
