@@ -18,12 +18,14 @@ import {
 import {
   rendererAssetsRoot,
   rendererHasSourceMaps,
+  resolveProbe,
   startScrollProbe,
   startTrace,
   stopScrollProbe,
   stopTrace,
   summarizeCpuProfile,
-  summarizeTrace
+  summarizeTrace,
+  traceWindow
 } from './fixtures/notebook-scroll-diagnostics'
 
 test.use({ windowMode: 'normal', trace: 'off', video: 'off' })
@@ -533,41 +535,47 @@ test.describe('Notebook scroll diagnosis', () => {
       await cdp.send('Performance.enable')
       await cdp.send('Profiler.enable')
       await cdp.send('Profiler.setSamplingInterval', { interval: 250 })
+      // Warm the profiler once; its first start costs ~300ms and otherwise lands in a pass.
+      await cdp.send('Profiler.start')
+      await cdp.send('Profiler.stop')
       const metrics = async (): Promise<Record<string, number>> =>
         Object.fromEntries(
           (await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value])
         )
-      const settle = (): Promise<void> => page.waitForTimeout(1500)
+      const settle = (ms = 1500): Promise<void> => page.waitForTimeout(ms)
 
-      // One pass = a fast downward sweep then an upward sweep (upward exposes estimated
-      // heights above the viewport). The second variant hides figures to isolate image cost.
+      // Fast flings in alternating directions, the reported stutter. Wheel events are not paced
+      // to frames: 30 notches of 240px every 8ms is a hard flick on a mouse wheel or trackpad.
+      const fling = async (bursts: number[]): Promise<void> => {
+        for (const direction of bursts) {
+          for (let i = 0; i < 30; i++) {
+            await page.mouse.wheel(0, direction * 240)
+            await page.waitForTimeout(8)
+          }
+          await page.waitForTimeout(120)
+        }
+      }
       const pass = async (
         label: string,
-        wheels: number,
-        delta: number
+        startAt: number,
+        bursts: number[]
       ): Promise<Record<string, unknown>> => {
-        await viewport.evaluate((element) => {
-          element.scrollTop = element.scrollHeight * 0.35
-        })
+        await viewport.evaluate((element, at) => {
+          element.scrollTop = element.scrollHeight * at
+        }, startAt)
         await settle()
         await viewport.hover()
         await cdp.send('HeapProfiler.collectGarbage')
         const before = await metrics()
         const counters = await cdp.send('Memory.getDOMCounters')
-        await startScrollProbe(viewport)
         await startTrace(cdp)
         await cdp.send('Profiler.start')
-        for (const direction of [1, -1]) {
-          for (let i = 0; i < wheels; i++) {
-            await page.mouse.wheel(0, direction * delta)
-            await page.evaluate(
-              () => new Promise<void>((done) => requestAnimationFrame(() => done()))
-            )
-          }
-        }
+        await startScrollProbe(viewport)
+        await fling(bursts)
+        await settle(400)
+        const probe = await stopScrollProbe(page)
         const { profile } = await cdp.send('Profiler.stop')
         const events = await stopTrace(cdp, testInfo.outputPath(label + '.trace.json'))
-        const probe = await stopScrollProbe(page)
         const after = await metrics()
         const peakCounters = await cdp.send('Memory.getDOMCounters')
         await settle()
@@ -578,8 +586,8 @@ test.describe('Notebook scroll diagnosis', () => {
           Math.round(((after[name] ?? 0) - (before[name] ?? 0)) * 1000)
         return {
           label,
-          wheels: wheels * 2,
-          deltaPx: delta,
+          bursts,
+          durationMs: Math.round(probe.endedAt - probe.startedAt),
           blinkMs: {
             script: spent('ScriptDuration'),
             recalcStyle: spent('RecalcStyleDuration'),
@@ -595,17 +603,32 @@ test.describe('Notebook scroll diagnosis', () => {
             afterGc: Math.round((retained.JSHeapUsedSize ?? 0) / 1048576)
           },
           domCounters: { before: counters, after: peakCounters },
-          probe,
-          trace: summarizeTrace(events),
-          cpu: await summarizeCpuProfile(profile, rendererAssetsRoot())
+          probe: await resolveProbe(probe, rendererAssetsRoot()),
+          trace: summarizeTrace(events, probe),
+          // Profile and trace share a clock in Chromium; fall back to the whole profile if not.
+          cpu: await summarizeCpuProfile(profile, rendererAssetsRoot(), traceWindow(events)).then(
+            async (windowed) =>
+              windowed.totalMs > 0
+                ? windowed
+                : {
+                    ...(await summarizeCpuProfile(profile, rendererAssetsRoot())),
+                    unwindowed: true
+                  }
+          )
         }
       }
 
-      const baseline = await pass(kind + '-baseline', 60, 120)
+      const alternating = [1, -1, 1, -1, 1, -1]
+      // Cold: rows in this region were never measured, so every mount replaces an estimate.
+      const cold = await pass(kind + '-fling-cold', 0.45, alternating)
+      // Warm: the same region again, measurements cached (unless the list remounted).
+      const warm = await pass(kind + '-fling-warm', 0.45, alternating)
+      // Upward from deep history: the direction that exposes estimate corrections above the fold.
+      const upward = await pass(kind + '-fling-up', 0.8, [-1, -1, -1, -1])
       await page.addStyleTag({
         content: '[data-testid="notebook-figure-outputs"]{display:none!important}'
       })
-      const noFigures = await pass(kind + '-no-figures', 60, 120)
+      const noFigures = await pass(kind + '-fling-no-figures', 0.2, alternating)
       const report = {
         sourceMaps,
         platform: process.platform,
@@ -616,7 +639,9 @@ test.describe('Notebook scroll diagnosis', () => {
           userAgent: navigator.userAgent,
           cores: navigator.hardwareConcurrency
         })),
-        baseline,
+        cold,
+        warm,
+        upward,
         noFigures
       }
       await writeFile(testInfo.outputPath('scroll-diagnosis.json'), JSON.stringify(report, null, 2))
