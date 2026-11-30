@@ -15,6 +15,16 @@ import {
   type SessionUiOpenTiming,
   type SessionUiProbeResult
 } from './fixtures/session-ui-performance'
+import {
+  rendererAssetsRoot,
+  rendererHasSourceMaps,
+  startScrollProbe,
+  startTrace,
+  stopScrollProbe,
+  stopTrace,
+  summarizeCpuProfile,
+  summarizeTrace
+} from './fixtures/notebook-scroll-diagnostics'
 
 test.use({ windowMode: 'normal', trace: 'off', video: 'off' })
 test.skip(!process.env.OPEN_SCIENCE_NOTEBOOK_PANEL_BENCH, 'Opt-in foreground Electron benchmark')
@@ -167,7 +177,7 @@ type BenchmarkHistory = {
 const prepareHistory = async (
   app: ElectronApp,
   size: number,
-  kind: 'scalar' | 'science'
+  kind: 'scalar' | 'science' | 'dense'
 ): Promise<BenchmarkHistory> => {
   const interpreter = process.env.OPEN_SCIENCE_TEST_PYTHON
   if (!interpreter) throw new Error('Set OPEN_SCIENCE_TEST_PYTHON to the benchmark interpreter.')
@@ -209,6 +219,29 @@ const prepareHistory = async (
         "values = frame['value']",
         'total = values.sum()'
       ][i % 4]
+    }
+    if (kind === 'dense') {
+      // Analysis-shaped history: every cell has highlighted code, many print tables, and
+      // every sixth cell carries a figure.
+      run.script = Array.from(
+        { length: 12 + (i % 5) * 10 },
+        (_, n) =>
+          'frame_' +
+          n +
+          ' = pd.read_csv("data/sample_' +
+          ((i + n) % 9) +
+          '.csv").groupby(["group", "batch"]).agg({"value": "mean", "score": [min, max]})  # step ' +
+          n
+      ).join('\n')
+      const table = Array.from(
+        { length: 24 },
+        (_, n) => String(n).padStart(4) + '  group_' + (n % 4) + '  ' + (i * 0.37 + n).toFixed(4)
+      ).join('\n')
+      run.text.stdout = i % 3 === 0 ? table + '\n' : '42\n'
+      run.outputs = [
+        { type: 'stream', name: 'stdout', text: run.text.stdout },
+        ...(i % 6 === 0 ? [{ type: 'display' as const, data: { 'image/png': png } }] : [])
+      ]
     }
     return run
   })
@@ -470,6 +503,128 @@ test('measures the live Notebook panel as persisted history grows', async ({ app
     await expect(match).not.toBeInViewport()
     await expect(match).toHaveCount(1)
     expect(await page.evaluate(() => document.getSelection()?.toString())).toBe(selected)
+  }
+})
+
+// Attributes scroll jank: CPU profile by source module, trace by Blink phase, Long Animation
+// Frames, virtualizer scroll corrections and row churn. Build the renderer with --sourcemap
+// for module attribution. Artifacts load directly in DevTools (trace.json, .cpuprofile).
+test.describe('Notebook scroll diagnosis', () => {
+  test.skip(
+    process.env.OPEN_SCIENCE_NOTEBOOK_PANEL_BENCH !== 'scroll-trace',
+    'Opt-in scroll attribution'
+  )
+  for (const kind of ['scalar', 'dense'] as const) {
+    test('attributes scroll cost for ' + kind + ' history', async ({ app }, testInfo) => {
+      test.setTimeout(900_000)
+      const sourceMaps = await rendererHasSourceMaps()
+      const { page } = await prepareHistory(app, 1000, kind)
+      const viewport = page.getByTestId('notebook-cells')
+      await openHistory(page)
+      const earlier = viewport.getByRole('button', { name: 'Load earlier runs', exact: true })
+      for (let loaded = 0; (await earlier.count()) && loaded < 12; loaded++) {
+        await earlier.scrollIntoViewIfNeeded()
+        await earlier.click()
+        await expect
+          .poll(async () => (await earlier.count()) === 0 || (await earlier.isEnabled()))
+          .toBe(true)
+      }
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Performance.enable')
+      await cdp.send('Profiler.enable')
+      await cdp.send('Profiler.setSamplingInterval', { interval: 250 })
+      const metrics = async (): Promise<Record<string, number>> =>
+        Object.fromEntries(
+          (await cdp.send('Performance.getMetrics')).metrics.map(({ name, value }) => [name, value])
+        )
+      const settle = (): Promise<void> => page.waitForTimeout(1500)
+
+      // One pass = a fast downward sweep then an upward sweep (upward exposes estimated
+      // heights above the viewport). The second variant hides figures to isolate image cost.
+      const pass = async (
+        label: string,
+        wheels: number,
+        delta: number
+      ): Promise<Record<string, unknown>> => {
+        await viewport.evaluate((element) => {
+          element.scrollTop = element.scrollHeight * 0.35
+        })
+        await settle()
+        await viewport.hover()
+        await cdp.send('HeapProfiler.collectGarbage')
+        const before = await metrics()
+        const counters = await cdp.send('Memory.getDOMCounters')
+        await startScrollProbe(viewport)
+        await startTrace(cdp)
+        await cdp.send('Profiler.start')
+        for (const direction of [1, -1]) {
+          for (let i = 0; i < wheels; i++) {
+            await page.mouse.wheel(0, direction * delta)
+            await page.evaluate(
+              () => new Promise<void>((done) => requestAnimationFrame(() => done()))
+            )
+          }
+        }
+        const { profile } = await cdp.send('Profiler.stop')
+        const events = await stopTrace(cdp, testInfo.outputPath(label + '.trace.json'))
+        const probe = await stopScrollProbe(page)
+        const after = await metrics()
+        const peakCounters = await cdp.send('Memory.getDOMCounters')
+        await settle()
+        await cdp.send('HeapProfiler.collectGarbage')
+        const retained = await metrics()
+        await writeFile(testInfo.outputPath(label + '.cpuprofile'), JSON.stringify(profile))
+        const spent = (name: string): number =>
+          Math.round(((after[name] ?? 0) - (before[name] ?? 0)) * 1000)
+        return {
+          label,
+          wheels: wheels * 2,
+          deltaPx: delta,
+          blinkMs: {
+            script: spent('ScriptDuration'),
+            recalcStyle: spent('RecalcStyleDuration'),
+            layout: spent('LayoutDuration'),
+            task: spent('TaskDuration'),
+            layouts: (after.LayoutCount ?? 0) - (before.LayoutCount ?? 0),
+            styleRecalcs: (after.RecalcStyleCount ?? 0) - (before.RecalcStyleCount ?? 0)
+          },
+          heapMb: {
+            beforeGc: Math.round((before.JSHeapUsedSize ?? 0) / 1048576),
+            peakDuringScroll: probe.heapPeakMb,
+            afterScroll: Math.round((after.JSHeapUsedSize ?? 0) / 1048576),
+            afterGc: Math.round((retained.JSHeapUsedSize ?? 0) / 1048576)
+          },
+          domCounters: { before: counters, after: peakCounters },
+          probe,
+          trace: summarizeTrace(events),
+          cpu: await summarizeCpuProfile(profile, rendererAssetsRoot())
+        }
+      }
+
+      const baseline = await pass(kind + '-baseline', 60, 120)
+      await page.addStyleTag({
+        content: '[data-testid="notebook-figure-outputs"]{display:none!important}'
+      })
+      const noFigures = await pass(kind + '-no-figures', 60, 120)
+      const report = {
+        sourceMaps,
+        platform: process.platform,
+        window: await page.evaluate(() => ({
+          width: innerWidth,
+          height: innerHeight,
+          dpr: devicePixelRatio,
+          userAgent: navigator.userAgent,
+          cores: navigator.hardwareConcurrency
+        })),
+        baseline,
+        noFigures
+      }
+      await writeFile(testInfo.outputPath('scroll-diagnosis.json'), JSON.stringify(report, null, 2))
+      await testInfo.attach('scroll-diagnosis', {
+        body: JSON.stringify(report, null, 2),
+        contentType: 'application/json'
+      })
+    })
   }
 })
 
