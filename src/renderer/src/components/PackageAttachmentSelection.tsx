@@ -4,6 +4,7 @@ import {
   CodeXml,
   Eye,
   Folder,
+  FolderInput,
   FolderPlus,
   Paperclip,
   Pencil,
@@ -82,11 +83,7 @@ function AttachmentDeleteButton({
                 aria-label={label}
                 aria-disabled={blockedReason ? true : undefined}
                 disabled={disabled}
-                className={
-                  blockedReason
-                    ? 'cursor-not-allowed rounded-s-none border-0 text-muted-foreground opacity-50'
-                    : 'rounded-s-none border-0 text-destructive hover:bg-destructive hover:text-destructive-foreground dark:hover:bg-destructive'
-                }
+                className="rounded-md border-0 text-muted-foreground hover:text-destructive aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted-foreground dark:aria-disabled:hover:bg-transparent"
                 onClick={(event) => {
                   if (blockedReason) event.preventDefault()
                 }}
@@ -203,7 +200,7 @@ function AttachmentCategory({
             </span>
           </Button>
         )}
-        <div className="flex shrink-0 items-center">
+        <div className="flex shrink-0 items-center gap-1">
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -214,7 +211,7 @@ function AttachmentCategory({
                   size="icon-sm"
                   aria-label={renameLabel}
                   disabled={disabled}
-                  className="rounded-e-none border-0 text-muted-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary"
+                  className="rounded-md border-0 text-muted-foreground"
                   onClick={() => setEditing(true)}
                 >
                   <Pencil className="size-3.5" aria-hidden="true" />
@@ -822,52 +819,56 @@ export function PackageAttachmentSelection({
                             {getFileExtension(f.originalName).toUpperCase() || t('File')}
                           </span>
                           <span className="min-w-0 truncate">
-                            {f.deleted
-                              ? t('Delete on export')
-                              : f.pendingId
-                                ? t('Pending export')
-                                : t('Ready for export')}
+                            {f.deleted ? t('Delete on export') : t('Ready')}
                           </span>
                         </div>
                       </div>
                       {!f.deleted && (
-                        <div className="flex shrink-0 items-center">
-                          <Select
-                            disabled={editingDisabled}
-                            value={f.categoryId ?? UNCATEGORIZED_VALUE}
-                            onValueChange={(value) =>
-                              move(f, value === UNCATEGORIZED_VALUE ? null : value)
-                            }
-                          >
-                            <TooltipProvider>
-                              <Tooltip>
-                                <TooltipTrigger
-                                  asChild
-                                  onFocus={(event) => {
-                                    if (!event.currentTarget.matches(':focus-visible')) {
-                                      event.preventDefault()
-                                    }
-                                  }}
-                                >
-                                  <SelectTrigger
-                                    aria-label={t('Move to category')}
-                                    className="size-7 shrink-0 justify-center rounded-e-none border-0 bg-transparent p-0 text-muted-foreground hover:bg-primary hover:text-primary-foreground data-[state=open]:bg-primary data-[state=open]:text-primary-foreground hover:[&>svg]:opacity-100"
-                                  />
-                                </TooltipTrigger>
-                                <TooltipContent>{t('Move to category')}</TooltipContent>
-                              </Tooltip>
-                            </TooltipProvider>
-                            <SelectContent align="end">
-                              <SelectItem value={UNCATEGORIZED_VALUE}>
-                                {t('Uncategorized')}
-                              </SelectItem>
-                              {draft.categories.map((category) => (
-                                <SelectItem key={category.id} value={category.id}>
-                                  {category.name}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {f.categoryId && (
+                            <Select
+                              disabled={editingDisabled}
+                              value={f.categoryId}
+                              onValueChange={(value) =>
+                                move(f, value === UNCATEGORIZED_VALUE ? null : value)
+                              }
+                            >
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger
+                                    asChild
+                                    onFocus={(event) => {
+                                      if (!event.currentTarget.matches(':focus-visible')) {
+                                        event.preventDefault()
+                                      }
+                                    }}
+                                  >
+                                    <SelectTrigger
+                                      aria-label={t('Move to category')}
+                                      indicator={
+                                        <FolderInput
+                                          className="size-3.5 shrink-0"
+                                          aria-hidden="true"
+                                        />
+                                      }
+                                      className="size-7 shrink-0 justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground data-[state=open]:text-foreground dark:hover:bg-muted/50"
+                                    />
+                                  </TooltipTrigger>
+                                  <TooltipContent>{t('Move to category')}</TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                              <SelectContent align="end">
+                                <SelectItem value={UNCATEGORIZED_VALUE}>
+                                  {t('Uncategorized')}
                                 </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                                {draft.categories.map((category) => (
+                                  <SelectItem key={category.id} value={category.id}>
+                                    {category.name}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          )}
                           <AttachmentDeleteButton
                             label={t('Remove attachment {{name}}', { name: f.originalName })}
                             prompt={t('Remove “{{name}}”?', { name: f.originalName })}
