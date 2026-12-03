@@ -4,6 +4,7 @@ import { usePreviewWorkbenchStore } from '@/stores/preview-workbench-store'
 import { WEB_EVENT_SURFACE_ATTRIBUTE } from '../../../shared/web-event-connection'
 import { WEB_CALLER_LOCATION_ATTRIBUTE } from '../../../shared/web-caller-location'
 // @vitest-environment jsdom
+import { fireEvent, getByRole } from '@testing-library/dom'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -267,6 +268,40 @@ it('offers full and compact export without exposing customization and preserves 
   })
   await act(async () => preset('Full export').click())
   expect(usePackageOperationStore.getState().excludedStorageKeys).toEqual([])
+})
+
+it('keeps the attachment editor independent of file customization and preserves its draft', async () => {
+  const operation: PackageOperationSnapshot = {
+    ...snapshot,
+    summary: {
+      metadataBytes: 0,
+      retainedFiles: [],
+      packageAttachments: { index: null, readOnly: false }
+    }
+  }
+  const packageOperation = vi.fn(async () => operation)
+  vi.stubGlobal('api', {
+    sessions: { packageOperation, onPackageOperation: () => () => undefined }
+  })
+  usePackageOperationStore.getState().receive(operation)
+  await act(async () => root.render(<SessionPackageOperation />))
+
+  const attachments = getByRole(document.body, 'button', { name: /Attachments \(optional\)/ })
+  const editor = (): HTMLTextAreaElement =>
+    getByRole(document.body, 'textbox', { name: 'attachment.md' }) as HTMLTextAreaElement
+  expect(attachments.getAttribute('aria-expanded')).toBe('true')
+  await act(async () => fireEvent.change(editor(), { target: { value: '**Methods**' } }))
+  act(() => attachments.click())
+  expect(attachments.getAttribute('aria-expanded')).toBe('false')
+  act(() => button('Customize contents').click())
+  expect(attachments.getAttribute('aria-expanded')).toBe('false')
+  act(() => attachments.click())
+  expect(editor().value).toBe('**Methods**')
+  expect(packageOperation).toHaveBeenCalledWith({
+    action: 'update-attachment-draft',
+    operationId: operation.id,
+    draft: expect.objectContaining({ markdown: '**Methods**' })
+  })
 })
 
 it('does not label an oversized exclusion as full export and blocks oversized required evidence', async () => {

@@ -916,6 +916,7 @@ test('commits supplemental files and Markdown only after confirming the package 
     updatedAt: 1
   })
   await app.configureSessionPackageDialogs()
+  await page.setViewportSize({ width: 1200, height: 800 })
   await page.evaluate(
     ({ projectId, sessionId }) => {
       void window.api.sessions.exportPackage({ projectId, sessionId })
@@ -924,8 +925,39 @@ test('commits supplemental files and Markdown only after confirming the package 
   )
   const dialog = page.getByRole('dialog', { name: 'Export Session package', exact: true })
   await expect(dialog).toBeVisible()
-  await dialog.locator('textarea').first().fill('Supplemental methods')
-  await dialog.locator('input[type=file]').setInputFiles({
+  const attachments = dialog.getByRole('button', { name: /^Attachments \(optional\)/ })
+  const editor = dialog.getByRole('textbox', { name: 'attachment.md', exact: true })
+  const upload = dialog.getByRole('button', { name: 'Upload files', exact: true })
+  const preview = dialog.getByRole('button', { name: 'Preview', exact: true })
+  const editorBounds = (await editor.boundingBox())!
+  const uploadBounds = (await upload.boundingBox())!
+  const previewBounds = (await preview.boundingBox())!
+  expect(uploadBounds.x).toBeGreaterThan(editorBounds.x + editorBounds.width)
+  expect(previewBounds.y + previewBounds.height).toBeLessThan(editorBounds.y)
+  await editor.fill('Supplemental methods')
+  await attachments.click()
+  await expect(editor).toBeHidden()
+  await attachments.click()
+  await expect(editor).toHaveValue('Supplemental methods')
+  await dialog.getByRole('button', { name: 'Help for attachment.md' }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('describe the supplemental materials')
+  await preview.click()
+  await expect(dialog.getByRole('region', { name: 'Preview' })).toContainText(
+    'Supplemental methods'
+  )
+  await dialog.getByRole('button', { name: 'Source', exact: true }).click()
+  await expect(editor).toHaveValue('Supplemental methods')
+  await dialog.getByRole('button', { name: 'Help for Upload files' }).hover()
+  await expect(page.getByRole('tooltip')).toContainText('Each folder name becomes a category name')
+  await dialog.getByRole('button', { name: 'New category', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Category', exact: true }).fill('Data')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect(dialog.getByRole('textbox', { name: 'Rename category' })).toHaveValue('Data')
+  const chooserPromise = page.waitForEvent('filechooser')
+  await upload.click()
+  await (
+    await chooserPromise
+  ).setFiles({
     name: 'measurements.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('value\n42')

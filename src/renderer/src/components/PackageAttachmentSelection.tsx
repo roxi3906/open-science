@@ -1,7 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, FileText, Folder, FolderPlus, Paperclip, Upload } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import * as Dialog from './ui/dialog'
 import { Button } from './ui/button'
+import { Input } from './ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
+import { Textarea } from './ui/textarea'
+import { FieldHelp } from './FieldHelp'
 import { ErrorNotice } from './error-notice'
 import { InlineNotice } from './ui/inline-notice'
 import { AgentMarkdown } from './streamdown/AgentMarkdown'
@@ -108,6 +113,10 @@ export function PackageAttachmentSelection({
   onBusy: (busy: boolean) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
+  const attachmentsId = useId()
+  const markdownId = useId()
+  const [expanded, setExpanded] = useState(true)
+  const [categoryOpen, setCategoryOpen] = useState(false)
   const [draft, setDraft] = useState(() => saved ?? initial(selection))
   const [positions, setPositions] = useState([0])
   const [loadedPage, setPage] = useState<{ pendingId?: string; page: PackageNotePage }>()
@@ -204,7 +213,7 @@ export function PackageAttachmentSelection({
       for (const [name, { file, folder }] of chosen) {
         abort.signal.throwIfAborted()
         let categoryId = target
-        if (folder && !target && name !== 'attachment.md') {
+        if (folder && name !== 'attachment.md') {
           let c = next.categories.find(
             (c) => packageAttachmentKey(c.name) === packageAttachmentKey(folder.trim())
           )
@@ -294,7 +303,7 @@ export function PackageAttachmentSelection({
   const drop = (event: React.DragEvent, target: string | null): void => {
     event.preventDefault()
     event.stopPropagation()
-    if (selection.readOnly) return
+    if (selection.readOnly || controller.current) return
     const id = event.dataTransfer.getData('application/x-package-attachment')
     if (id) {
       const row = draft.files.find((f) => (f.pendingId ?? f.id) === id)
@@ -308,228 +317,327 @@ export function PackageAttachmentSelection({
       })
       .catch((e) => setError(String(e)))
   }
+  const editingDisabled = selection.readOnly || progress !== null
+  const categoryName = category.trim()
+  const canCreateCategory =
+    categoryName &&
+    !editingDisabled &&
+    draft.categories.length < 50 &&
+    !draft.categories.some(
+      (c) => packageAttachmentKey(c.name) === packageAttachmentKey(categoryName)
+    )
+  const uploadLabel = t('Upload files')
+
   return (
-    <section
-      className="space-y-2 rounded-md border p-3 text-sm"
-      onDragOver={(e) => e.preventDefault()}
-      onDrop={(e) => drop(e, null)}
-    >
-      <h3 className="font-medium">
-        {t('Attachments (optional)')} <span>{files.length + Number(!!draft.markdown)}/50</span>
+    <section className="@container rounded-lg border border-border text-sm">
+      <h3>
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-auto min-h-10 w-full justify-start gap-2 px-3 py-2 text-start whitespace-normal aria-expanded:rounded-b-none aria-expanded:bg-transparent"
+          aria-expanded={expanded}
+          aria-controls={attachmentsId}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          <Paperclip className="size-4 text-muted-foreground" aria-hidden="true" />
+          <span className="min-w-0 flex-1">{t('Attachments (optional)')}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {files.length + Number(!!draft.markdown)}/50
+          </span>
+          <ChevronDown
+            className="size-4 text-muted-foreground transition-transform group-aria-expanded/button:rotate-180"
+            aria-hidden="true"
+          />
+        </Button>
       </h3>
       {error && (
-        <ErrorNotice
-          inline
-          role="alert"
-          description={error}
-          primaryButton={
-            showRetry ? { label: t('Retry'), onClick: () => update(draftRef.current) } : undefined
-          }
-        />
-      )}
-      <label className="block">
-        {'attachment.md'}{' '}
-        <Button size="sm" variant="ghost" onClick={() => setPreview(!preview)}>
-          {preview ? t('Source') : t('Preview')}
-        </Button>
-        {preview ? (
-          <AgentMarkdown content={markdown} />
-        ) : (
-          <textarea
-            className="block w-full rounded border p-2"
-            value={markdown}
-            readOnly={selection.readOnly || progress !== null || (large && !page)}
-            onChange={(e) => {
-              if (large && page) {
-                const pages = (draft.markdownPages ?? []).filter((p) => p.offset !== offset)
-                if (e.target.value !== page.text) pages.push({ ...page, text: e.target.value })
-                update({ ...draft, markdownPages: pages })
-              } else update({ ...draft, markdown: e.target.value })
-            }}
-          />
-        )}
-      </label>
-      {large && (
-        <div className="flex items-center gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={positions.length === 1}
-            onClick={() => setPositions(positions.slice(0, -1))}
-          >
-            {t('Previous page')}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={!page || page.end >= note.size}
-            onClick={() => page && setPositions([...positions, page.end])}
-          >
-            {t('Next page')}
-          </Button>
-        </div>
-      )}
-      <fieldset disabled={selection.readOnly || progress !== null} className="space-y-2">
-        <div className="flex gap-2">
-          <input
-            aria-label={t('New category')}
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            maxLength={64}
-          />
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={
-              !category.trim() ||
-              draft.categories.length >= 50 ||
-              draft.categories.some(
-                (c) => packageAttachmentKey(c.name) === packageAttachmentKey(category.trim())
-              )
+        <div className="px-3 pb-3">
+          <ErrorNotice
+            inline
+            role="alert"
+            description={error}
+            primaryButton={
+              showRetry ? { label: t('Retry'), onClick: () => update(draftRef.current) } : undefined
             }
-            onClick={() => {
-              update({
-                ...draft,
-                categories: [
-                  ...draft.categories,
-                  { id: `cat_${crypto.randomUUID()}`, name: category.trim() }
-                ]
-              })
-              setCategory('')
-            }}
-          >
-            {t('New category')}
-          </Button>
+          />
         </div>
-        {[...draft.categories, { id: null, name: t('Uncategorized') }].map((c) => (
+      )}
+      <div id={attachmentsId} hidden={!expanded} className="border-t border-border p-3">
+        <div className="grid min-w-0 gap-4 @2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <div className="min-w-0 space-y-2">
+            <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2">
+              <div className="flex items-center gap-1">
+                <span id={markdownId} className="font-mono text-xs font-medium">
+                  {'attachment.md'}
+                </span>
+                <FieldHelp
+                  label="attachment.md"
+                  content={t(
+                    'Use attachment.md to describe the supplemental materials. Readers can open it from the attachment list above the imported conversation.'
+                  )}
+                />
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setPreview((value) => !value)}
+              >
+                {preview ? t('Source') : t('Preview')}
+              </Button>
+            </div>
+            {preview ? (
+              <div
+                className="h-60 overflow-auto overscroll-contain rounded-lg border border-input bg-background p-3"
+                tabIndex={0}
+                aria-label={t('Preview')}
+                role="region"
+              >
+                <AgentMarkdown content={markdown} />
+              </div>
+            ) : (
+              <Textarea
+                aria-labelledby={markdownId}
+                className="h-60 resize-none bg-background font-mono leading-relaxed"
+                value={markdown}
+                readOnly={editingDisabled || (large && !page)}
+                onChange={(e) => {
+                  if (large && page) {
+                    const pages = (draft.markdownPages ?? []).filter((p) => p.offset !== offset)
+                    if (e.target.value !== page.text) pages.push({ ...page, text: e.target.value })
+                    update({ ...draft, markdownPages: pages })
+                  } else update({ ...draft, markdown: e.target.value })
+                }}
+              />
+            )}
+            {large && (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={positions.length === 1}
+                  onClick={() => setPositions(positions.slice(0, -1))}
+                >
+                  {t('Previous page')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!page || page.end >= note.size}
+                  onClick={() => page && setPositions([...positions, page.end])}
+                >
+                  {t('Next page')}
+                </Button>
+              </div>
+            )}
+          </div>
           <div
-            key={c.id ?? ''}
-            className="space-y-1 rounded border p-2"
-            onDrop={(e) => drop(e, c.id)}
+            className="flex min-h-44 min-w-0 flex-col rounded-lg border border-border bg-muted/30"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => drop(e, null)}
           >
-            <div className="flex items-center gap-2">
-              <strong>{c.name}</strong>
-              {c.id && (
-                <>
-                  <input
-                    aria-label={t('Rename category')}
-                    key={c.name}
-                    defaultValue={c.name}
-                    maxLength={64}
-                    onBlur={(e) => {
-                      const name = e.currentTarget.value.trim()
-                      if (
-                        name &&
-                        name !== c.name &&
-                        !draft.categories.some(
-                          (other) =>
-                            other.id !== c.id &&
-                            packageAttachmentKey(other.name) === packageAttachmentKey(name)
-                        )
-                      )
+            <div className="flex items-start gap-1 border-b border-border p-2">
+              <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+                <Button
+                  type="button"
+                  className="h-auto min-h-8 max-w-full whitespace-normal"
+                  disabled={editingDisabled}
+                  onClick={() => input.current?.click()}
+                >
+                  <Upload aria-hidden="true" />
+                  {uploadLabel}
+                </Button>
+                <Popover open={categoryOpen} onOpenChange={setCategoryOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-auto min-h-8 max-w-full whitespace-normal"
+                      disabled={editingDisabled || draft.categories.length >= 50}
+                    >
+                      <FolderPlus aria-hidden="true" />
+                      {t('New category')}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-64">
+                    <form
+                      className="flex items-center gap-2"
+                      onSubmit={(event) => {
+                        event.preventDefault()
+                        if (!canCreateCategory) return
                         update({
                           ...draft,
-                          categories: draft.categories.map((o) =>
-                            o.id === c.id ? { ...o, name } : o
-                          )
+                          categories: [
+                            ...draft.categories,
+                            { id: `cat_${crypto.randomUUID()}`, name: categoryName }
+                          ]
                         })
-                    }}
-                  />
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    title={
-                      files.some((f) => f.categoryId === c.id)
-                        ? t('Move or delete the files in this category first.')
-                        : undefined
-                    }
-                    disabled={files.some((f) => f.categoryId === c.id)}
-                    onClick={() =>
-                      update({
-                        ...draft,
-                        categories: draft.categories.filter((o) => o.id !== c.id)
-                      })
-                    }
-                  >
-                    {t('Delete category')}
-                  </Button>
-                </>
-              )}
+                        setCategory('')
+                        setCategoryOpen(false)
+                      }}
+                    >
+                      <Input
+                        aria-label={t('Category')}
+                        placeholder={t('Category')}
+                        value={category}
+                        onChange={(e) => setCategory(e.target.value)}
+                        maxLength={64}
+                        disabled={editingDisabled}
+                      />
+                      <Button type="submit" disabled={!canCreateCategory}>
+                        {t('Create')}
+                      </Button>
+                    </form>
+                  </PopoverContent>
+                </Popover>
+              </div>
+              <FieldHelp
+                label={uploadLabel}
+                content={t('You can drop folders here. Each folder name becomes a category name.')}
+              />
             </div>
-            {draft.files
-              .filter((f) => f.categoryId === c.id && key(f) !== 'attachment.md')
-              .map((f) => (
-                <div
-                  className="flex flex-wrap items-center gap-2"
-                  key={f.id ?? f.pendingId}
-                  draggable={!selection.readOnly && !f.deleted}
-                  onDragStart={(e) =>
-                    e.dataTransfer.setData('application/x-package-attachment', f.pendingId ?? f.id!)
-                  }
-                >
-                  <span>{f.originalName}</span>
-                  {f.pendingId && t('Pending export')}
-                  {f.deleted ? (
-                    t('Delete on export')
-                  ) : (
-                    <>
-                      <select
-                        aria-label={t('Move to category')}
-                        value={f.categoryId ?? ''}
-                        onChange={(e) => move(f, e.target.value || null)}
-                      >
-                        <option value="">{t('Uncategorized')}</option>
-                        {draft.categories.map((o) => (
-                          <option key={o.id} value={o.id}>
-                            {o.name}
-                          </option>
-                        ))}
-                      </select>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          update({
-                            ...draft,
-                            files: draft.files.flatMap((o) =>
-                              o !== f
-                                ? [o]
-                                : o.id
-                                  ? [{ ...o, deleted: true, pendingId: undefined }]
-                                  : []
-                            )
-                          })
+            <fieldset
+              disabled={editingDisabled}
+              className="min-w-0 flex-1 max-h-52 divide-y divide-border overflow-y-auto overscroll-contain"
+            >
+              {[...draft.categories, { id: null, name: t('Uncategorized') }].map((c) => (
+                <div key={c.id ?? ''} className="space-y-1 p-2" onDrop={(e) => drop(e, c.id)}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Folder className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    {!c.id && <strong className="min-w-0 font-medium">{c.name}</strong>}
+                    {c.id && (
+                      <>
+                        <Input
+                          aria-label={t('Rename category')}
+                          className="h-7 min-w-24 flex-1 text-xs"
+                          key={c.name}
+                          defaultValue={c.name}
+                          maxLength={64}
+                          onBlur={(e) => {
+                            const name = e.currentTarget.value.trim()
+                            if (
+                              name &&
+                              name !== c.name &&
+                              !draft.categories.some(
+                                (other) =>
+                                  other.id !== c.id &&
+                                  packageAttachmentKey(other.name) === packageAttachmentKey(name)
+                              )
+                            ) {
+                              update({
+                                ...draft,
+                                categories: draft.categories.map((o) =>
+                                  o.id === c.id ? { ...o, name } : o
+                                )
+                              })
+                            } else {
+                              e.currentTarget.value = c.name
+                            }
+                          }}
+                        />
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title={
+                            files.some((f) => f.categoryId === c.id)
+                              ? t('Move or delete the files in this category first.')
+                              : undefined
+                          }
+                          disabled={files.some((f) => f.categoryId === c.id)}
+                          onClick={() =>
+                            update({
+                              ...draft,
+                              categories: draft.categories.filter((o) => o.id !== c.id)
+                            })
+                          }
+                        >
+                          {t('Delete category')}
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                  {draft.files
+                    .filter((f) => f.categoryId === c.id && key(f) !== 'attachment.md')
+                    .map((f) => (
+                      <div
+                        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-background px-2 py-1 text-xs"
+                        key={f.id ?? f.pendingId}
+                        draggable={!selection.readOnly && !f.deleted}
+                        onDragStart={(e) =>
+                          e.dataTransfer.setData(
+                            'application/x-package-attachment',
+                            f.pendingId ?? f.id!
+                          )
                         }
                       >
-                        {t('Remove')}
-                      </Button>
-                    </>
-                  )}
+                        <FileText
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 break-all">{f.originalName}</span>
+                        {f.pendingId && (
+                          <span className="text-muted-foreground">{t('Pending export')}</span>
+                        )}
+                        {f.deleted ? (
+                          t('Delete on export')
+                        ) : (
+                          <>
+                            <select
+                              aria-label={t('Move to category')}
+                              value={f.categoryId ?? ''}
+                              onChange={(e) => move(f, e.target.value || null)}
+                            >
+                              <option value="">{t('Uncategorized')}</option>
+                              {draft.categories.map((o) => (
+                                <option key={o.id} value={o.id}>
+                                  {o.name}
+                                </option>
+                              ))}
+                            </select>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                update({
+                                  ...draft,
+                                  files: draft.files.flatMap((o) =>
+                                    o !== f
+                                      ? [o]
+                                      : o.id
+                                        ? [{ ...o, deleted: true, pendingId: undefined }]
+                                        : []
+                                  )
+                                })
+                              }
+                            >
+                              {t('Remove')}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    ))}
                 </div>
               ))}
+              <input
+                type="file"
+                multiple
+                hidden
+                ref={input}
+                onChange={(e) => {
+                  void accept(
+                    Array.from(e.target.files ?? [], (file) => ({ file })),
+                    null
+                  )
+                  e.target.value = ''
+                }}
+              />
+            </fieldset>
           </div>
-        ))}
-        <input
-          type="file"
-          multiple
-          hidden
-          ref={input}
-          onChange={(e) => {
-            void accept(
-              Array.from(e.target.files ?? [], (file) => ({ file })),
-              null
-            )
-            e.target.value = ''
-          }}
-        />
-        <Button variant="outline" size="sm" onClick={() => input.current?.click()}>
-          {t('Choose files')}
-        </Button>{' '}
-        {t('Drop files or folders here, or choose files')}
-      </fieldset>
+        </div>
+      </div>
       {progress !== null && (
-        <div>
-          <progress max="100" value={progress} />
+        <div className="flex items-center gap-2 px-3 py-2">
+          <progress aria-label={t('Upload progress')} max="100" value={progress} />
           <Button
             variant="ghost"
             size="sm"
@@ -544,12 +652,14 @@ export function PackageAttachmentSelection({
         </div>
       )}
       {skipped > 0 && (
-        <InlineNotice>
-          {t('{{count}} items were skipped (hidden files, system files or links)', {
-            count: skipped,
-            defaultValue_one: '{{count}} item was skipped (hidden files, system files or links)'
-          })}
-        </InlineNotice>
+        <div className="px-3 pb-3">
+          <InlineNotice>
+            {t('{{count}} items were skipped (hidden files, system files or links)', {
+              count: skipped,
+              defaultValue_one: '{{count}} item was skipped (hidden files, system files or links)'
+            })}
+          </InlineNotice>
+        </div>
       )}
       {conflicts && (
         <Dialog.Root
