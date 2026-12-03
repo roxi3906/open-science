@@ -2748,6 +2748,7 @@
     "Reset zoom": "Сбросить масштаб",
     "Resize left panel": "Изменить размер левой панели",
     "Resize notebook and terminal": "Изменить размер Notebook и терминала",
+    "Resize attachments panel": "Изменить высоту панели вложений",
     "Resize right panel": "Изменить размер правой панели",
     "Resize provenance panel": "Изменить размер панели происхождения",
     "Resolve the current Session operation first.": "Решить текущую операцию по сессии сначала.",

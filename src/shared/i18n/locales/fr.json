@@ -2733,6 +2733,7 @@
     "Reset zoom": "Réinitialiser le zoom",
     "Resize left panel": "Redimensionner le panneau de gauche",
     "Resize notebook and terminal": "Redimensionner Notebook et le terminal",
+    "Resize attachments panel": "Ajuster la hauteur du panneau des pièces jointes",
     "Resize right panel": "Redimensionner le panneau de droite",
     "Resize provenance panel": "Redimensionner le panneau de provenance",
     "Resolve the current Session operation first.": "Résolvez d’abord l’opération de session en cours.",

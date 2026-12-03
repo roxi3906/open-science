@@ -2466,6 +2466,7 @@
     "Reset zoom": "Zoom zurücksetzen",
     "Resize left panel": "Größe des linken Bereichs ändern",
     "Resize notebook and terminal": "Größe von Notebook und Terminal ändern",
+    "Resize attachments panel": "Höhe des Anhangsbereichs ändern",
     "Resize right panel": "Größe des rechten Bereichs ändern",
     "Resize provenance panel": "Größe des Provenienzbereichs ändern",
     "Resolve the current Session operation first.": "Lösen Sie zuerst den aktuellen Sitzungsvorgang auf.",

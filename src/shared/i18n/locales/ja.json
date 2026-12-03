@@ -2643,6 +2643,7 @@
     "Reset zoom": "ズームをリセットする",
     "Resize left panel": "左パネルのサイズを変更する",
     "Resize notebook and terminal": "Notebook とターミナルのサイズを変更する",
+    "Resize attachments panel": "添付ファイルパネルの高さを変更する",
     "Resize right panel": "右パネルのサイズを変更する",
     "Resize provenance panel": "来歴パネルのサイズを変更する",
     "Resolve the current Session operation first.": "先に現在のセッション操作を完了してください。",

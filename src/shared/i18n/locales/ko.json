@@ -2653,6 +2653,7 @@
     "Reset zoom": "확대/축소 재설정",
     "Resize left panel": "왼쪽 패널 크기 조정",
     "Resize notebook and terminal": "Notebook 및 터미널 크기 조정",
+    "Resize attachments panel": "첨부 파일 패널 높이 조정",
     "Resize right panel": "오른쪽 패널 크기 조정",
     "Resize provenance panel": "출처 패널 크기 조정",
     "Resolve the current Session operation first.": "현재 세션 작업을 먼저 해결하세요.",

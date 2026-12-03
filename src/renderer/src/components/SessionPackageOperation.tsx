@@ -1110,6 +1110,14 @@ export const SessionPackageOperation = ({
         <Dialog.Portal>
           <Dialog.Overlay className={dialogOverlayClassName} />
           <Dialog.Content
+            onEscapeKeyDown={(event) => {
+              if (
+                event.target instanceof HTMLElement &&
+                event.target.hasAttribute('data-attachment-category-editor')
+              ) {
+                event.preventDefault()
+              }
+            }}
             onOpenAutoFocus={(event) => {
               // Start at the task context; focusing the close control would open its tooltip.
               event.preventDefault()
