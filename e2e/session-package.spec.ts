@@ -1087,8 +1087,21 @@ test('commits supplemental files and Markdown only after confirming the package 
   await expect(dialog.getByText('Uncategorized', { exact: true })).toHaveCount(0)
   const moveCategory = dialog.getByRole('combobox', { name: 'Move to category', exact: true })
   await expect(moveCategory).toHaveCount(0)
+  await page.evaluate(() => {
+    const setDragImage = DataTransfer.prototype.setDragImage
+    DataTransfer.prototype.setDragImage = function (image, x, y) {
+      if (this.types.includes('application/x-package-attachment')) {
+        document.documentElement.dataset.attachmentDragClip = getComputedStyle(image).clipPath
+      }
+      setDragImage.call(this, image, x, y)
+    }
+  })
   const fileName = dialog.getByTitle('measurements.csv', { exact: true })
   await fileName.locator('xpath=ancestor::*[@draggable="true"][1]').dragTo(category)
+  await expect(page.locator('html')).toHaveAttribute(
+    'data-attachment-drag-clip',
+    /^inset\(0px round [1-9]/
+  )
   const categoryFiles = dialog.locator(`[id="${await category.getAttribute('aria-controls')}"]`)
   await expect(categoryFiles.getByTitle('measurements.csv', { exact: true })).toBeVisible()
   await expect(moveCategory).toHaveText('')

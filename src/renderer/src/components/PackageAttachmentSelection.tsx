@@ -550,6 +550,24 @@ export function PackageAttachmentSelection({
   useEffect(() => onSize(size), [onSize, size])
   const move = (row: Row, categoryId: string | null): void =>
     update({ ...draft, files: draft.files.map((f) => (f === row ? { ...f, categoryId } : f)) })
+  const startFileDrag = (event: React.DragEvent<HTMLDivElement>, file: Row): void => {
+    const { currentTarget, dataTransfer, clientX, clientY } = event
+    dataTransfer.setData('application/x-package-attachment', file.pendingId ?? file.id!)
+
+    const bounds = currentTarget.getBoundingClientRect()
+    const preview = currentTarget.cloneNode(true) as HTMLDivElement
+    preview.inert = true
+    Object.assign(preview.style, {
+      position: 'fixed',
+      top: '-10000px',
+      left: '0',
+      width: `${bounds.width}px`,
+      clipPath: `inset(0 round ${getComputedStyle(currentTarget).borderRadius})`
+    })
+    currentTarget.ownerDocument.body.append(preview)
+    dataTransfer.setDragImage(preview, clientX - bounds.left, clientY - bounds.top)
+    requestAnimationFrame(() => preview.remove())
+  }
   const drop = (event: React.DragEvent, target: string | null): void => {
     event.preventDefault()
     event.stopPropagation()
@@ -796,12 +814,7 @@ export function PackageAttachmentSelection({
                       className="flex min-w-0 items-center gap-2 rounded-md bg-background px-2 py-1 text-xs"
                       key={f.id ?? f.pendingId}
                       draggable={!selection.readOnly && !f.deleted}
-                      onDragStart={(e) =>
-                        e.dataTransfer.setData(
-                          'application/x-package-attachment',
-                          f.pendingId ?? f.id!
-                        )
-                      }
+                      onDragStart={(event) => startFileDrag(event, f)}
                     >
                       <FileTypeIcon
                         name={f.originalName}
