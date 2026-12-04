@@ -456,7 +456,7 @@ it('inserts selected attachments and resources at the note caret', async () => {
   })
   usePackageOperationStore.getState().receive(operation)
   await act(async () => root.render(<SessionPackageOperation />))
-  act(() => getByRole(document.body, 'button', { name: /Attachments \(optional\)/ }).click())
+  act(() => getByRole(document.body, 'button', { name: 'Attachments' }).click())
   const editor = getByRole(document.body, 'textbox', {
     name: 'attachment.md'
   }) as HTMLTextAreaElement
@@ -593,7 +593,7 @@ it('follows an existing note link after replacing an uncommitted same-name attac
   })
   usePackageOperationStore.getState().receive(operation)
   await act(async () => root.render(<SessionPackageOperation />))
-  act(() => getByRole(document.body, 'button', { name: /Attachments \(optional\)/ }).click())
+  act(() => getByRole(document.body, 'button', { name: 'Attachments' }).click())
   const filePicker = document.querySelector('input[type="file"][multiple]')!
   await act(async () =>
     fireEvent.change(filePicker, { target: { files: [new File(['replacement'], 'METHODS.md')] } })
