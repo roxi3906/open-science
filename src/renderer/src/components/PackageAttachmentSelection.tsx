@@ -31,6 +31,7 @@ import { PackageAttachmentResourceTab } from './PackageAttachmentResourceTab'
 import { PackageNoteEditor } from './PackageNoteEditor'
 import { PackageNoteMarkdown } from './PackageNoteMarkdown'
 import { InlineNotice } from './ui/inline-notice'
+import { packageAttachmentDescription } from '@/lib/package-attachment-description'
 import { stageUploadFile } from '@/lib/upload-transfer'
 import { cn } from '@/lib/utils'
 import { FileTypeIcon } from '@/pages/workspace/file-type-icon'
@@ -798,6 +799,7 @@ export function PackageAttachmentSelection({
     !draft.categories.some(
       (c) => packageAttachmentKey(c.name) === packageAttachmentKey(categoryName)
     )
+  const attachmentsLabel = t('Attachments')
   const uploadLabel = t('Upload files')
   const resourceTabs = [
     { kind: 'skill' as const, label: t('Skills') },
@@ -846,20 +848,31 @@ export function PackageAttachmentSelection({
 
   return (
     <section className={dialogSectionClassName}>
-      <h3>
-        <Button
-          type="button"
-          variant="ghost"
-          className={dialogSectionTriggerClassName}
-          aria-expanded={expanded}
-          aria-controls={attachmentsId}
-          onClick={() => setExpanded((value) => !value)}
-        >
-          <Paperclip className="size-4 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1">{t('Attachments (optional)')}</span>
-          <ChevronDown className={dialogSectionChevronClassName} aria-hidden="true" />
-        </Button>
-      </h3>
+      <div className="relative flex min-h-10 items-center gap-1 ps-3 pe-10">
+        <h3 className="pointer-events-none min-w-0">
+          <Button
+            type="button"
+            variant="ghost"
+            className={`${dialogSectionTriggerClassName} pointer-events-auto absolute inset-0 h-full justify-end`}
+            aria-label={attachmentsLabel}
+            aria-expanded={expanded}
+            aria-controls={attachmentsId}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            <ChevronDown className={dialogSectionChevronClassName} aria-hidden="true" />
+          </Button>
+          <span aria-hidden="true" className="relative flex items-center gap-2 py-2 font-medium">
+            <Paperclip className="size-4 shrink-0 text-muted-foreground" />
+            <span className="min-w-0">{attachmentsLabel}</span>
+          </span>
+        </h3>
+        <span className="relative shrink-0">
+          <FieldHelp
+            label={attachmentsLabel}
+            content={packageAttachmentDescription(t, Boolean(draft.markdown ?? note))}
+          />
+        </span>
+      </div>
       {error && (
         <div className="px-3 pb-3">
           <ErrorNotice
@@ -887,14 +900,19 @@ export function PackageAttachmentSelection({
                 <FieldHelp
                   label="attachment.md"
                   content={
-                    <>
+                    <div className="space-y-2">
                       <p>
                         {t(
-                          'Use attachment.md to explain what is included and how to use it. Readers can open it above the imported conversation.'
+                          'Use attachment.md to explain what is included and how to use it. It opens automatically in the preview sidebar when readers open the imported conversation.'
                         )}
                       </p>
-                      <p className="mt-2">{t('Type @ to link to an included file or resource.')}</p>
-                    </>
+                      <p>{t('Type @ to link to an included file or resource.')}</p>
+                      <p>
+                        {t(
+                          'For images or resources outside the package, use a full HTTPS URL that readers can access.'
+                        )}
+                      </p>
+                    </div>
                   }
                 />
               </div>
@@ -1057,7 +1075,7 @@ export function PackageAttachmentSelection({
             style={{ height: paneHeight }}
           >
             <Tabs.List
-              aria-label={t('Attachments (optional)')}
+              aria-label={attachmentsLabel}
               className="flex shrink-0 gap-1 overflow-x-auto p-1"
             >
               {attachmentTabs.map(({ kind, label, count }) => (

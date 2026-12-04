@@ -160,7 +160,10 @@ describe('Package note preview', () => {
     expect(fallback.textContent).toContain('External')
     expect(fallback.textContent).toContain('Script')
     expect(fallback.querySelector('a, img')).toBeNull()
-    expect(getAllByRole(fallback, 'link').map((link) => link.textContent)).toEqual(['Data', 'Tools'])
+    expect(getAllByRole(fallback, 'link').map((link) => link.textContent)).toEqual([
+      'Data',
+      'Tools'
+    ])
     await act(async () => getByRole(fallback, 'link', { name: 'Data' }).click())
     await act(async () => getByRole(fallback, 'link', { name: 'Tools' }).click())
     expect(usePreviewWorkbenchStore.getState().items).toEqual(
