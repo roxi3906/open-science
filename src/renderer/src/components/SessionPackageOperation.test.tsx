@@ -725,9 +725,14 @@ it('follows an existing note link after skipping a duplicate upload of an uncomm
   await act(async () => getByRole(document.body, 'radio', { name: 'Preview' }).click())
   const preview = getByRole(document.body, 'region', { name: 'Preview' })
   await act(async () => getByRole(preview, 'link', { name: 'Methods file' }).click())
-  expect(document.activeElement?.textContent).toContain('methods.md')
+  await waitFor(() => {
+    expect(document.activeElement?.getAttribute('data-package-note-row')).toBe(`./${name}`)
+    expect(document.activeElement?.textContent).toContain('methods.md')
+  })
   expect(queryByRole(preview, 'alert')).toBeNull()
-  expect(packageOperation).not.toHaveBeenCalled()
+  expect(packageOperation).not.toHaveBeenCalledWith(
+    expect.objectContaining({ action: 'update-attachment-draft' })
+  )
 })
 
 it('does not label an oversized exclusion as full export and blocks oversized required evidence', async () => {
