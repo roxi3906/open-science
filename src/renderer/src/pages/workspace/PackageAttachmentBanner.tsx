@@ -8,8 +8,11 @@ import {
   type PackageAttachmentIndex
 } from '../../../../shared/package-attachment'
 import { FileTypeIcon } from './file-type-icon'
-import { openPackageAttachment, openPackageResourceReference } from './package-attachment-actions'
-import { usePackageAttachments } from './use-package-attachments'
+import {
+  openPackageAttachment,
+  openPackageResourceReference
+} from '@/lib/package-attachments/package-attachment-actions'
+import { usePackageAttachments } from '@/lib/package-attachments/use-package-attachments'
 
 const attachmentGrid =
   'grid grid-cols-1 gap-x-2 @lg/attachments:grid-cols-2 @3xl/attachments:grid-cols-3'

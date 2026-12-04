@@ -19,7 +19,7 @@ import {
   type PackageAttachmentGroup
 } from '../../../../../../shared/package-attachment'
 import { normalizePersistedPreviewState } from '../../../../../../shared/preview-state'
-import { openPackageAttachment } from '../../package-attachment-actions'
+import { openPackageAttachment } from '@/lib/package-attachments/package-attachment-actions'
 import { PREVIEW_TEXT_MAX_BYTES } from '../usePreviewFileContent'
 import { MarkdownPreviewRenderer } from './MarkdownPreview'
 

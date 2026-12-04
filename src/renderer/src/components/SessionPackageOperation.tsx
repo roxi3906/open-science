@@ -1,4 +1,4 @@
-import { openPackageAttachment } from '@/pages/workspace/package-attachment-actions'
+import { openPackageAttachment } from '@/lib/package-attachments/package-attachment-actions'
 import { PackageWebOmissions } from './PackageWebOmissions'
 import { importSessionPackage } from '@/lib/session-package-import'
 import {

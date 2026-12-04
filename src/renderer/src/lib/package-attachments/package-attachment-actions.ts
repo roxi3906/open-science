@@ -5,7 +5,7 @@ import {
   type PackageResource
 } from '../../../../shared/package-attachment'
 import { usePreviewWorkbenchStore } from '@/stores/preview-workbench-store'
-import { createPreviewFileItem } from './preview-file-item'
+import { createPreviewFileItem } from '@/pages/workspace/preview-file-item'
 
 export function openPackageAttachment(
   group: PackageAttachmentGroup,

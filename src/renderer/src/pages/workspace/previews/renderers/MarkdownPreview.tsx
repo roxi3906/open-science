@@ -13,8 +13,8 @@ import {
 import {
   openPackageAttachment,
   openPackageResourceReference
-} from '../../package-attachment-actions'
-import { usePackageAttachments } from '../../use-package-attachments'
+} from '@/lib/package-attachments/package-attachment-actions'
+import { usePackageAttachments } from '@/lib/package-attachments/use-package-attachments'
 import { PreviewErrorCard, PreviewLoadingContent } from '../PreviewFallback'
 import type { PreviewFileRendererProps } from '../preview-types'
 import {
