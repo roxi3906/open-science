@@ -38,7 +38,7 @@ const optional = async <T>(work: Promise<T>): Promise<T | undefined> =>
     return undefined
   })
 export type PreparedPackageResource = PackageResource & {
-  archive?: { fileName: string; bytes: Uint8Array }
+  archive?: { fileName: string; bytes: Uint8Array; contentSha256?: string }
   wholeSpecialistPackage?: true
 }
 const readIndex = async (dir: string, name: string): Promise<PackageAttachmentIndex> => {
@@ -372,7 +372,7 @@ export class PackageAttachmentStore {
             resourceReferences.push(resource)
             continue
           }
-          const { fileName, bytes } = archive
+          const { fileName, bytes, contentSha256 } = archive
           if (++resourceFileCount > PACKAGE_ATTACHMENT_LIMIT) throw capacityError()
           const id = previous?.id ?? `att_${randomUUID()}`
           const originalName = safePackageAttachmentName(fileName)
@@ -391,6 +391,7 @@ export class PackageAttachmentStore {
             originalName,
             categoryId: null,
             resource,
+            ...(contentSha256 ? { resourceContentSha256: contentSha256 } : {}),
             ...(wholeSpecialistPackage ? { wholeSpecialistPackage } : {}),
             size: bytes.byteLength,
             sha256: createHash('sha256').update(bytes).digest('hex'),

@@ -275,6 +275,81 @@ it('offers full and compact export without exposing customization and preserves 
   expect(usePackageOperationStore.getState().excludedStorageKeys).toEqual([])
 })
 
+it('uploads to a running backend and distinguishes inspection failures from invalid formats', async () => {
+  const operation: PackageOperationSnapshot = {
+    ...snapshot,
+    summary: {
+      metadataBytes: 0,
+      retainedFiles: [],
+      packageAttachments: { index: null, readOnly: false }
+    }
+  }
+  const pendingId = 'e701d5ec-a0e6-4598-8384-d0a021991b17'
+  let inspectionFailure: string | undefined
+  const packageOperation = vi.fn(async ({ action }: { action: string }) => {
+    if (action === 'inspect-attachment-resource' && !inspectionFailure) {
+      return {
+        ...operation,
+        packageResourceUpload: {
+          id: `local-${pendingId}`,
+          pendingId,
+          kind: 'skill',
+          name: 'Local skill',
+          fileName: 'local.md',
+          size: 12
+        }
+      }
+    }
+    if (action.startsWith('inspect-')) throw new Error(inspectionFailure ?? 'Unknown command.')
+    return operation
+  })
+  const deleteUpload = vi.fn(async () => undefined)
+  vi.stubGlobal('api', {
+    sessions: { packageOperation, onPackageOperation: () => () => undefined },
+    uploads: {
+      stageLocalFile: vi.fn(async () => ({ id: pendingId, path: '/pending/local.md' })),
+      deleteUpload
+    }
+  })
+  usePackageOperationStore.getState().receive(operation)
+  await act(async () => root.render(<SessionPackageOperation />))
+  act(() => getByRole(document.body, 'button', { name: 'Attachments' }).click())
+  act(() =>
+    fireEvent.keyDown(getByRole(document.body, 'tab', { name: 'Skills' }), { key: 'Enter' })
+  )
+  const panel = getByRole(document.body, 'tabpanel', { name: 'Skills' })
+  const picker = panel.querySelector<HTMLInputElement>('input[type=file]')!
+  const submit = async (): Promise<void> => {
+    await act(async () => {
+      fireEvent.change(picker, { target: { files: [new File(['contents'], 'local.md')] } })
+    })
+  }
+  await submit()
+  expect(getByRole(panel, 'checkbox', { name: 'Local skill' })).toBeDefined()
+  await submit()
+  expect(getByRole(document.body, 'alert').textContent).toBe(
+    'Skipped Local skill because it is already attached.'
+  )
+  expect(deleteUpload).toHaveBeenCalledWith({ path: '/pending/local.md' })
+  inspectionFailure = 'No Skills found in the bundle.'
+  await submit()
+  expect(getByRole(document.body, 'alert').textContent).toBe(
+    'This ZIP does not contain a Skill. Choose a ZIP containing a SKILL.md file.'
+  )
+  const details = document.body.querySelector<HTMLDetailsElement>(
+    '[data-slot="attachment-upload-error"] details'
+  )!
+  expect(details.open).toBe(false)
+  expect(details.querySelector('pre')?.textContent).toBe(
+    'SKILL_NOT_FOUND\nNo Skills found in the bundle.'
+  )
+  inspectionFailure = 'The inspection command is unavailable.'
+  await submit()
+  expect(getByRole(document.body, 'alert').textContent).toBe(
+    'Could not check this file. Reopen the export dialog and try again.'
+  )
+})
+
 it('keeps the attachment editor independent of file customization and preserves its draft', async () => {
   const operation: PackageOperationSnapshot = {
     ...snapshot,
@@ -286,7 +361,38 @@ it('keeps the attachment editor independent of file customization and preserves 
     summary: {
       metadataBytes: 0,
       retainedFiles: [],
-      packageAttachments: { index: null, readOnly: false }
+      packageAttachments: {
+        index: null,
+        readOnly: false,
+        resources: [
+          { kind: 'skill', id: 'skill-reference', name: 'Skill reference', referenceOnly: true },
+          { kind: 'skill', id: 'skill-pending', name: 'Skill pending', archiveFormat: 'ZIP' },
+          {
+            kind: 'connector',
+            id: 'connector-reference',
+            name: 'Connector reference',
+            referenceOnly: true
+          },
+          {
+            kind: 'connector',
+            id: 'connector-pending',
+            name: 'Connector pending',
+            archiveFormat: 'JSON'
+          },
+          {
+            kind: 'specialist',
+            id: 'specialist-reference',
+            name: 'Specialist reference',
+            referenceOnly: true
+          },
+          {
+            kind: 'specialist',
+            id: 'specialist-pending',
+            name: 'Specialist pending',
+            archiveFormat: 'ZIP'
+          }
+        ]
+      }
     }
   }
   const packageOperation = vi.fn(async () => operation)
@@ -302,6 +408,22 @@ it('keeps the attachment editor independent of file customization and preserves 
   expect(attachments.getAttribute('aria-expanded')).toBe('false')
   act(() => attachments.click())
   expect(attachments.getAttribute('aria-expanded')).toBe('true')
+  for (const [tab, kind, format] of [
+    ['Skills', 'Skill', 'ZIP'],
+    ['Connectors', 'Connector', 'JSON'],
+    ['Specialists', 'Specialist', 'ZIP']
+  ]) {
+    act(() => fireEvent.keyDown(getByRole(document.body, 'tab', { name: tab }), { key: 'Enter' }))
+    const reference = getByRole(document.body, 'checkbox', { name: `${kind} reference` })
+    const pending = getByRole(document.body, 'checkbox', { name: `${kind} pending` })
+    expect(document.getElementById(reference.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Reference only · From this session'
+    )
+    expect(document.getElementById(pending.getAttribute('aria-describedby')!)?.textContent).toBe(
+      `${format} · From this session`
+    )
+  }
+  act(() => fireEvent.keyDown(getByRole(document.body, 'tab', { name: 'Files' }), { key: 'Enter' }))
   expect(queryByText(document.body, 'Uncategorized', { exact: true })).toBeNull()
   const category = getByRole(document.body, 'button', { name: /^Data$/ })
   act(() => category.click())
@@ -533,7 +655,7 @@ it('inserts selected attachments and resources at the note caret', async () => {
   expect(packageOperation).not.toHaveBeenCalled()
 })
 
-it('follows an existing note link after replacing an uncommitted same-name attachment', async () => {
+it('follows an existing note link after skipping a duplicate upload of an uncommitted attachment', async () => {
   const pendingId = '59c304d4-ef49-443a-a687-647a07fb1401'
   const replacementId = '59c304d4-ef49-443a-a687-647a07fb1402'
   const name = `att_${pendingId}-methods.md`
@@ -598,24 +720,14 @@ it('follows an existing note link after replacing an uncommitted same-name attac
   await act(async () =>
     fireEvent.change(filePicker, { target: { files: [new File(['replacement'], 'METHODS.md')] } })
   )
-  const conflicts = getByRole(document.body, 'dialog', { name: 'These files already exist' })
-  act(() => fireEvent.change(getByRole(conflicts, 'combobox'), { target: { value: '1' } }))
-  await act(async () => getByRole(conflicts, 'button', { name: 'Confirm' }).click())
+  expect(document.body.textContent).toContain('Skipped files already attached (METHODS.md).')
+  expect(window.api.uploads.stageLocalFile).not.toHaveBeenCalled()
   await act(async () => getByRole(document.body, 'radio', { name: 'Preview' }).click())
   const preview = getByRole(document.body, 'region', { name: 'Preview' })
   await act(async () => getByRole(preview, 'link', { name: 'Methods file' }).click())
-  expect(document.activeElement?.textContent).toContain('METHODS.md')
+  expect(document.activeElement?.textContent).toContain('methods.md')
   expect(queryByRole(preview, 'alert')).toBeNull()
-  expect(packageOperation).toHaveBeenCalledWith({
-    action: 'update-attachment-draft',
-    operationId: operation.id,
-    draft: expect.objectContaining({
-      markdown,
-      files: expect.arrayContaining([
-        expect.objectContaining({ pendingId: replacementId, canonicalName: name })
-      ])
-    })
-  })
+  expect(packageOperation).not.toHaveBeenCalled()
 })
 
 it('does not label an oversized exclusion as full export and blocks oversized required evidence', async () => {
