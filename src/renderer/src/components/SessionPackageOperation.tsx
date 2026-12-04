@@ -1166,7 +1166,8 @@ export const SessionPackageOperation = ({
               }
               if (
                 event.target instanceof HTMLElement &&
-                event.target.hasAttribute('data-attachment-category-editor')
+                (event.target.hasAttribute('data-attachment-category-editor') ||
+                  event.target.hasAttribute('data-attachment-note-picker-open'))
               ) {
                 event.preventDefault()
               }

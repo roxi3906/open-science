@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { Button } from './ui/button'
 import {
   isLocalPackageResourceId,
+  packageNoteResourceDestination,
   packageResourceKey,
   type PackageResource,
   type PackageResourceKind,
@@ -98,7 +99,9 @@ export function PackageAttachmentResourceTab({
             return (
               <li
                 key={key}
-                className="flex min-w-0 items-center rounded-md pe-1 transition-colors hover:bg-background motion-reduce:transition-none"
+                tabIndex={-1}
+                data-package-note-row={packageNoteResourceDestination(resource)}
+                className="flex min-w-0 items-center rounded-md pe-1 transition-colors hover:bg-background focus:bg-primary/15 focus:transition-none focus:outline-none motion-reduce:transition-none forced-colors:focus:bg-[Highlight] forced-colors:focus:text-[HighlightText]"
               >
                 <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2 py-1 text-xs has-[:disabled]:cursor-default [@media(pointer:coarse)]:min-h-11">
                   <Checkbox.Root
