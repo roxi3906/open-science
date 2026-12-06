@@ -1,15 +1,15 @@
-import { UseCaseDetailsContent, type UseCaseDetailsContentProps } from './UseCaseDetailsContent'
+import {
+  UseCaseDetailsBody,
+  UseCaseDetailsHeader,
+  type UseCaseDetailsContentProps
+} from './UseCaseDetailsContent'
 import { X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import * as Dialog from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { usePackageOperationStore } from '@/stores/package-operation-store'
 import { CaseAttachmentDialogContent } from './CaseAttachmentDialogContent'
-import {
-  dialogHeaderClassName,
-  dialogOverlayClassName,
-  dialogTitleClassName
-} from '@/components/ui/dialog-chrome'
+import { dialogOverlayClassName } from '@/components/ui/dialog-chrome'
 
 type Props = UseCaseDetailsContentProps & {
   opener: HTMLElement
@@ -52,23 +52,31 @@ export const UseCaseDetailsDialog = ({
           }}
           aria-describedby={undefined}
           header={
-            <div className={dialogHeaderClassName}>
-              <Dialog.Title className={dialogTitleClassName}>{t('Case details')}</Dialog.Title>
+            <div data-case-detail-header className="flex items-start gap-2 px-4 py-2">
+              <Dialog.Title className="sr-only">{t('Case details')}</Dialog.Title>
               <Dialog.Close asChild>
-                <Button size="icon-sm" variant="ghost" aria-label={t('Close')}>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="order-last"
+                  aria-label={t('Close')}
+                >
                   <X className="size-4" aria-hidden="true" />
                 </Button>
               </Dialog.Close>
+              <div className="min-w-0 flex-1">
+                <UseCaseDetailsHeader
+                  item={item}
+                  onOpenMarketplace={onOpenMarketplace}
+                  renderImport={renderImport}
+                  renderDownloadStatus={renderDownloadStatus}
+                  wrapActions
+                />
+              </div>
             </div>
           }
         >
-          <UseCaseDetailsContent
-            item={item}
-            introductions={introductions}
-            onOpenMarketplace={onOpenMarketplace}
-            renderImport={renderImport}
-            renderDownloadStatus={renderDownloadStatus}
-          />
+          <UseCaseDetailsBody key={item.slug} item={item} introductions={introductions} />
         </CaseAttachmentDialogContent>
       </Dialog.Portal>
     </Dialog.Root>

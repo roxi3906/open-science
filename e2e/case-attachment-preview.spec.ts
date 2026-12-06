@@ -234,6 +234,21 @@ for (const source of ['official', 'team'] as const) {
                 .split('\n')
                 .filter(Boolean).length
         expect(await downloads()).toBe(0)
+        const caseTitle = dialog.getByRole('heading', { name: title, exact: true })
+        const header = dialog.locator('[data-case-dialog-header]')
+        const expectTitleAboveBanner = async (): Promise<void> => {
+          await dialog.evaluate(async (element) => {
+            await Promise.all(element.getAnimations().map((animation) => animation.finished))
+          })
+          const heading = (await caseTitle.boundingBox())!
+          expect((await banner.boundingBox())!.y).toBeGreaterThanOrEqual(
+            heading.y + heading.height - 1
+          )
+          await expect(header.getByRole('heading', { name: title, exact: true })).toBeVisible()
+          await expect(header).toHaveCSS('border-bottom-width', '0px')
+          await expect(header).not.toHaveCSS('box-shadow', 'none')
+        }
+        await expectTitleAboveBanner()
         await shot('02-collapsed')
         await banner.click()
         const note = dialog.getByRole('heading', { name: noteHeading, exact: true })
@@ -244,6 +259,13 @@ for (const source of ['official', 'team'] as const) {
           (await banner.boundingBox())!.x + (await banner.boundingBox())!.width - 2
         )
         await expect(dialog).toHaveCSS('transition-duration', '0.18s')
+        await expectTitleAboveBanner()
+        const topBar = (await header.boundingBox())!
+        const preview = (await dialog
+          .getByRole('region', { name: 'attachment.md', exact: true })
+          .boundingBox())!
+        expect(preview.y).toBeGreaterThanOrEqual(topBar.y + topBar.height - 1)
+        expect(preview.x + preview.width).toBeLessThanOrEqual(topBar.x + topBar.width + 1)
         await shot('03-default-note')
         await dialog.getByRole('button', { name: dataName, exact: true }).click()
         await expect(dialog.getByText(observations, { exact: false }).last()).toBeVisible()

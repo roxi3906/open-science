@@ -182,7 +182,12 @@ export function CaseAttachmentDialogContent({
         expanded ? 'h-[min(920px,94svh)] w-[min(1440px,calc(100vw-2rem))]' : collapsedSize
       )}
     >
-      {header}
+      <div
+        data-case-dialog-header
+        className="relative z-10 max-h-[50%] shrink-0 overflow-y-auto shadow-sm"
+      >
+        {header}
+      </div>
       <div
         className={cn(
           'min-h-0 flex-1',

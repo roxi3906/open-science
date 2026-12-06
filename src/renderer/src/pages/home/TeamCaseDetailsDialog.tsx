@@ -18,6 +18,7 @@ import {
   dialogTitleClassName
 } from '@/components/ui/dialog-chrome'
 import { usePackageOperationStore } from '@/stores/package-operation-store'
+import { cn } from '@/lib/utils'
 import {
   describeTeamCaseError,
   formatTeamCaseDownloadLabel,
@@ -105,7 +106,7 @@ export const TeamCaseDetailsDialog = ({
             }
           }}
           header={
-            <div className={dialogHeaderClassName}>
+            <div className={cn(dialogHeaderClassName, 'border-b-0')}>
               <div className="min-w-0">
                 <Dialog.Title className={dialogTitleClassName}>
                   {activeItem?.name ?? t('team case details')}
