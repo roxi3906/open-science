@@ -142,9 +142,9 @@ describe('source webview lifetime', () => {
     )
     await render('Updated title')
     expect(container.querySelector('webview')).toBe(webview)
-    expect(container.querySelector('[data-source-preview-header-url]')?.textContent).toBe(
-      'https://example.com/redirect'
-    )
+    expect(
+      container.querySelector<HTMLInputElement>('[data-browser-navigation] input')?.value
+    ).toBe('https://example.com/redirect')
     expect(
       setAttribute.mock.calls.filter(([name]) => name === 'src' || name === 'partition')
     ).toEqual([
@@ -216,9 +216,9 @@ describe('source webview lifetime', () => {
       expect(container.querySelector('[data-source-preview-error]')).toBeNull()
       expect(container.querySelector('[data-source-preview-skeleton]')).toBeNull()
       expect(container.textContent).not.toContain('untrusted reason phrase')
-      expect(container.querySelector('[data-source-preview-header-url]')?.textContent).toBe(
-        item.url + '#details'
-      )
+      expect(
+        container.querySelector<HTMLInputElement>('[data-browser-navigation] input')?.value
+      ).toBe(item.url + '#details')
     }
   )
 })
